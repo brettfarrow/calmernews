@@ -9,12 +9,12 @@ import type {
 import news from '../pages/api/news';
 import from from '../pages/api/from';
 import item from '../pages/api/item';
-import hnFetch from '../utils/hnFetch';
+import { hnText } from '../utils/hnFetch';
 import { HttpError } from '../server/errors';
 import { pageProps } from '../server/pageProps';
 import type { Query } from '../server/query';
 
-vi.mock('../utils/hnFetch', () => ({ default: vi.fn() }));
+vi.mock('../utils/hnFetch', () => ({ hnText: vi.fn() }));
 const newsHtml = readFileSync(
   new URL('./fixtures/news.html', import.meta.url),
   'utf8',
@@ -25,28 +25,34 @@ const itemHtml = readFileSync(
 );
 
 function upstream(html: string) {
-  vi.mocked(hnFetch).mockResolvedValue({ text: async () => html } as Awaited<
-    ReturnType<typeof hnFetch>
-  >);
+  vi.mocked(hnText).mockResolvedValue(html);
 }
 
 async function request(
   handler: NextApiHandler,
   query: Query = {},
   method = 'GET',
+  client = 'api-tests',
+  url?: string,
 ) {
   const res = {
     status: vi.fn().mockReturnThis(),
     json: vi.fn(),
+    end: vi.fn(),
     setHeader: vi.fn(),
   };
   await handler(
-    { query, method } as NextApiRequest,
+    {
+      query,
+      method,
+      url,
+      headers: { 'x-real-ip': client },
+    } as unknown as NextApiRequest,
     res as unknown as NextApiResponse,
   );
   return {
     ...res,
-    body: res.json.mock.calls[0][0],
+    body: res.json.mock.calls[0]?.[0],
     code: res.status.mock.calls[0][0],
   };
 }
@@ -71,7 +77,7 @@ describe('news API', () => {
       },
       { id: 125, href: '', score: 3, user: 'bob' },
     ]);
-    expect(res.body.more).toBe('/news?p=2&next=120&n=31');
+    expect(res.body.more).toBe('/news?p=2&n=31&next=120');
     expect(res.setHeader).toHaveBeenCalledWith(
       'Cache-Control',
       'public, s-maxage=30, stale-while-revalidate=60',
@@ -103,10 +109,10 @@ describe('news API', () => {
     });
     expect(res.body).toMatchObject({
       from: true,
-      more: '/from?site=example.com&p=3&next=120',
+      more: '/from?p=3&next=120&site=example.com',
       previous: '/from?site=example.com',
     });
-    expect(hnFetch).toHaveBeenCalledWith(
+    expect(hnText).toHaveBeenCalledWith(
       'https://news.ycombinator.com/from?p=2&next=125&site=example.com',
     );
   });
@@ -121,6 +127,22 @@ describe('news API', () => {
     expect((await request(news)).body.more).toBe(false);
   });
 
+  it('redirects non-canonical query strings before contacting HN', async () => {
+    const res = await request(
+      news,
+      { next: '125', p: '2' },
+      'GET',
+      'canonical-test',
+      '/api/news?next=125&p=2',
+    );
+    expect(res.code).toBe(308);
+    expect(res.setHeader).toHaveBeenCalledWith(
+      'Location',
+      '/api/news?p=2&next=125',
+    );
+    expect(hnText).not.toHaveBeenCalled();
+  });
+
   it.each([
     { p: ['1', '2'] },
     { p: '-1' },
@@ -128,15 +150,17 @@ describe('news API', () => {
     { p: 'Infinity' },
     { p: '9007199254740992' },
     { site: 'example.com&x=1' },
+    { site: 'example.com' },
+    { utm_source: 'cache-bust' },
     { next: '' },
   ])('rejects invalid input before fetching: %j', async (query) => {
     expect((await request(news, query)).code).toBe(400);
-    expect(hnFetch).not.toHaveBeenCalled();
+    expect(hnText).not.toHaveBeenCalled();
   });
 
   it('requires a domain on the domain route', async () => {
     expect((await request(from)).code).toBe(400);
-    expect(hnFetch).not.toHaveBeenCalled();
+    expect(hnText).not.toHaveBeenCalled();
   });
 });
 
@@ -167,13 +191,16 @@ describe('item API', () => {
     );
   });
 
-  it.each([{}, { id: ['123', '456'] }, { id: '123&other=456' }, { id: '0' }])(
-    'rejects invalid item IDs: %j',
-    async (query) => {
-      expect((await request(item, query)).code).toBe(400);
-      expect(hnFetch).not.toHaveBeenCalled();
-    },
-  );
+  it.each([
+    {},
+    { id: ['123', '456'] },
+    { id: '123&other=456' },
+    { id: '0' },
+    { id: '123', extra: 'cache-bust' },
+  ])('rejects invalid item IDs: %j', async (query) => {
+    expect((await request(item, query)).code).toBe(400);
+    expect(hnText).not.toHaveBeenCalled();
+  });
 
   it('returns 404 for missing items', async () => {
     upstream('<html>No such item.</html>');
@@ -186,7 +213,7 @@ describe('request failures and SSR', () => {
     const res = await request(news, {}, 'POST');
     expect(res.code).toBe(405);
     expect(res.setHeader).toHaveBeenCalledWith('Allow', 'GET, HEAD');
-    expect(hnFetch).not.toHaveBeenCalled();
+    expect(hnText).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -195,7 +222,7 @@ describe('request failures and SSR', () => {
   ])(
     'does not cache upstream errors or expose internal failures',
     async (error) => {
-      vi.mocked(hnFetch).mockRejectedValue(error);
+      vi.mocked(hnText).mockRejectedValue(error);
       const res = await request(news);
       expect(res.code).toBe(502);
       expect(res.setHeader).toHaveBeenCalledWith('Cache-Control', 'no-store');
@@ -221,7 +248,7 @@ describe('request failures and SSR', () => {
       cookies: { show_score: true },
     });
     expect(JSON.stringify(result)).not.toContain('private');
-    expect(hnFetch).toHaveBeenCalledTimes(1);
+    expect(hnText).toHaveBeenCalledTimes(1);
     expect(res.setHeader).toHaveBeenCalledWith(
       'Cache-Control',
       'private, no-store',
@@ -241,5 +268,20 @@ describe('request failures and SSR', () => {
       errorMessage: 'Missing id parameter.',
     });
     expect(res.statusCode).toBe(400);
+  });
+});
+
+describe('request rate limiting', () => {
+  it('returns 429 and retry guidance after the API allowance is exhausted', async () => {
+    let response;
+    for (let count = 0; count < 61; count += 1) {
+      response = await request(news, {}, 'GET', 'rate-limit-test');
+    }
+    expect(response!.code).toBe(429);
+    expect(response!.body).toMatchObject({ error: expect.any(String) });
+    expect(response!.setHeader).toHaveBeenCalledWith(
+      'Retry-After',
+      expect.any(String),
+    );
   });
 });

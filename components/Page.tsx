@@ -4,6 +4,7 @@ import { useRouter } from 'next/router';
 import { useSwipeNavigation } from '../hooks/useSwipeNavigation';
 import LoadingButton from './LoadingButton';
 import { useEffect } from 'react';
+import { capturePageview } from '../utils/analytics';
 
 const PullIndicator: React.FC<PullProgress> = ({
   progress,
@@ -36,12 +37,6 @@ const PullIndicator: React.FC<PullProgress> = ({
   );
 };
 
-declare global {
-  interface Window {
-    posthog: PostHog;
-  }
-}
-
 const Page: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const router = useRouter();
   const { asPath } = router;
@@ -63,7 +58,7 @@ const Page: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   );
 
   useEffect(() => {
-    window?.posthog?.capture('$pageview');
+    capturePageview();
   }, [asPath]);
 
   return (

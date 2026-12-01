@@ -55,7 +55,8 @@ const News: React.FC<NewsProps> = ({ data, cookies }) => {
     setter: (value: boolean) => void,
     value: boolean,
   ) => {
-    document.cookie = `${name}=${!value}; Max-Age=31536000; Path=/; SameSite=Lax`;
+    const secure = window.location.protocol === 'https:' ? '; Secure' : '';
+    document.cookie = `${name}=${!value}; Max-Age=31536000; Path=/; SameSite=Lax${secure}`;
     try {
       window.localStorage.setItem(name, String(!value));
     } catch (e) {

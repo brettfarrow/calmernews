@@ -40,4 +40,8 @@ Pages and API routes share the loaders in `server/hn.ts`. Server-rendered pages 
 
 Hacker News requests have a ten-second deadline and reject unsuccessful responses. Successful public API responses may be cached by a CDN for 30 seconds, with another 60 seconds of stale-while-revalidate. Pages remain private because their initial display preferences depend on cookies. Domain feeds use HN's forward cursor and browser history for going back.
 
+Public routes reject unknown query parameters and redirect equivalent query strings to a canonical order before loading Hacker News. Per-process request limits provide a final application safeguard (60 API or 120 page requests per client per minute); keep Vercel Firewall rate limits enabled as the primary distributed control. Concurrent requests for the same Hacker News URL share one fetch, response bodies are capped at 5 MiB, and outbound fetches are restricted to the Hacker News HTTPS origin.
+
+All routes set CSP, HSTS, clickjacking, MIME-sniffing, referrer, and browser capability headers. The service worker caches only same-origin static assets and never page HTML. PostHog is loaded from the bundled dependency only when `NEXT_PUBLIC_POSTHOG_KEY` is configured.
+
 Story bodies and comments are sanitized on the server with a restricted set of formatting tags and HTTP(S) links. Render these fragments intact; splitting or modifying sanitized HTML can change its meaning and break code blocks. Fixtures cover malicious markup, pagination, validation, and upstream failures. The live test checks the same loaders used in production rather than a copy of the scraping code.

@@ -1,17 +1,15 @@
 import * as cheerio from 'cheerio';
 import endpoints from './endpoints';
-import hnFetch from '../utils/hnFetch';
+import { hnText } from '../utils/hnFetch';
 import { cleanContent, safeLink } from './content';
 import { HttpError } from './errors';
-import { newsParams, positiveInteger, type Query } from './query';
+import { itemParams, newsParams, type Query } from './query';
 import type { Comment, NewsData, ItemData } from '../types/postTypes';
 
 export async function loadItem(query: Query): Promise<ItemData> {
-  const id = positiveInteger(query, 'id');
-  if (!id) throw new HttpError(400, 'Missing id parameter.');
-  const data = await (
-    await hnFetch(`${endpoints.COMMENTS}?${new URLSearchParams({ id })}`)
-  ).text();
+  const params = itemParams(query);
+  const id = params.get('id')!;
+  const data = await hnText(`${endpoints.COMMENTS}?${params}`);
   const $ = cheerio.load(data);
   const title = $('.title span.titleline').text();
   const link = safeLink($('.title span.titleline a').first().attr('href'));
@@ -43,9 +41,9 @@ export async function loadItem(query: Query): Promise<ItemData> {
     const rawComment =
       $(comment).find('.comment > .commtext').html() || '[flagged]';
     const body = cleanContent(rawComment);
-    const level = Math.max(
-      0,
-      Number($(comment).find('td.ind').attr('indent')) || 0,
+    const level = Math.min(
+      100,
+      Math.max(0, Number($(comment).find('td.ind').attr('indent')) || 0),
     );
 
     comments.push({
@@ -77,9 +75,9 @@ export async function loadNews(
   requireSite = false,
 ): Promise<NewsData> {
   const params = newsParams(query, requireSite);
-  const from = params.has('site');
+  const from = requireSite;
   const endpoint = from ? endpoints.FROM : endpoints.NEWS;
-  const data = await (await hnFetch(`${endpoint}?${params}`)).text();
+  const data = await hnText(`${endpoint}?${params}`);
   const $ = cheerio.load(data);
   if (!$('#hnmain').length)
     throw new HttpError(502, 'Invalid response from Hacker News.');
@@ -123,7 +121,21 @@ export async function loadNews(
       url.origin === endpoints.HOME &&
       url.pathname === (from ? '/from' : '/news')
     ) {
-      more = `${url.pathname}${url.search}`;
+      try {
+        const nextQuery: Query = {};
+        for (const [name, value] of url.searchParams) {
+          const previousValue = nextQuery[name];
+          nextQuery[name] = previousValue
+            ? Array.isArray(previousValue)
+              ? [...previousValue, value]
+              : [previousValue, value]
+            : value;
+        }
+        const nextParams = newsParams(nextQuery, from);
+        more = `${url.pathname}${nextParams.size ? `?${nextParams}` : ''}`;
+      } catch {
+        more = false;
+      }
     }
   }
   // Domain feeds paginate with a forward-only cursor, not a page number.
