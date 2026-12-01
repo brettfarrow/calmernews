@@ -2,9 +2,11 @@ import { useEffect } from 'react';
 import '../styles/globals.css';
 import Head from 'next/head';
 import PWABoilerplate from '../components/PWABoilerplate';
+import { initializeAnalytics } from '../utils/analytics';
 
 function App({ Component, pageProps }) {
   useEffect(() => {
+    initializeAnalytics();
     if ('serviceWorker' in navigator && process.env.NODE_ENV === 'production') {
       navigator.serviceWorker.register('/sw.js');
     }

@@ -1,3 +1,5 @@
-import news from './index';
+import { apiHandler } from '../../server/api';
+import { loadNews } from '../../server/hn';
+import { newsParams } from '../../server/query';
 
-export default news;
+export default apiHandler(loadNews, (query) => newsParams(query));

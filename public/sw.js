@@ -1,4 +1,4 @@
-const CACHE_NAME = 'calmer-news-v1';
+const CACHE_NAME = 'calmer-news-v2';
 
 self.addEventListener('install', () => {
   self.skipWaiting();
@@ -25,43 +25,35 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
 
   const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
 
-  // Cache-first for static assets (images, fonts, CSS, JS)
+  // Cache only same-origin immutable/static assets. Navigations deliberately
+  // honor their private, no-store response policy and remain network-only.
   if (
     url.pathname.startsWith('/images/') ||
     url.pathname.startsWith('/_next/static/') ||
-    url.pathname.match(/\.(png|jpg|jpeg|svg|gif|ico|woff2?|css|js)$/)
+    url.pathname.match(/\.(png|jpg|jpeg|svg|gif|ico|woff2?)$/)
   ) {
     event.respondWith(
       caches.match(request).then(
         (cached) =>
           cached ||
           fetch(request).then((response) => {
-            if (response.ok) {
+            const cacheControl = response.headers.get('cache-control') || '';
+            const cacheable =
+              response.ok &&
+              !/(?:private|no-store)/i.test(cacheControl) &&
+              !response.headers.has('set-cookie');
+            if (cacheable) {
               const clone = response.clone();
-              caches
+              return caches
                 .open(CACHE_NAME)
-                .then((cache) => cache.put(request, clone));
+                .then((cache) => cache.put(request, clone))
+                .then(() => response);
             }
             return response;
           }),
       ),
-    );
-    return;
-  }
-
-  // Network-first for pages/API
-  if (request.headers.get('accept')?.includes('text/html')) {
-    event.respondWith(
-      fetch(request)
-        .then((response) => {
-          if (response.ok) {
-            const clone = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
-          }
-          return response;
-        })
-        .catch(() => caches.match(request)),
     );
   }
 });
