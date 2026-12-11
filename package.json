@@ -59,7 +59,7 @@
     "postcss": "^8.5.34",
     "prettier": "^3.10.2",
     "tailwindcss": "^4.1.18",
-    "typescript": "^7.0.2",
+    "typescript": "^5.9.3",
     "vitest": "^5.1.2",
     "webpack": "^5.113.0"
   }
