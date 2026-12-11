@@ -34,14 +34,14 @@
   "name": "calmernews",
   "version": "5.5.0",
   "dependencies": {
-    "@babel/runtime": ">=8.1.4",
+    "@babel/runtime": ">=8.1.5",
     "cheerio": "^1.2.0",
     "next": "^16.5.1",
-    "posthog-js": "^1.456.2",
+    "posthog-js": "^1.457.14",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
     "sanitize-html": "^2.18.2",
-    "undici": "^8.14.0"
+    "undici": "^8.14.1"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.5",
