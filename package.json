@@ -24,6 +24,7 @@
   "overrides": {
     "brace-expansion@^1.1.7": "1.1.21",
     "brace-expansion@^2.0.1": "2.1.7",
+    "css-what": "8.1.0",
     "postcss@8.4.31": "8.5.25",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
