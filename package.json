@@ -34,7 +34,7 @@
   "name": "calmernews",
   "version": "5.5.0",
   "dependencies": {
-    "@babel/runtime": ">=8.1.5",
+    "@babel/runtime": ">=8.1.7",
     "cheerio": "^1.2.0",
     "next": "^16.5.1",
     "posthog-js": "^1.457.14",
