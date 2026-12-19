@@ -29,7 +29,7 @@
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
     "source-map-js": "1.2.2",
-    "vite": "8.3.4"
+    "vite": "8.3.8"
   },
   "name": "calmernews",
   "version": "5.5.0",
