@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import * as cheerio from 'cheerio';
+import { find, parse } from '../server/dom';
 import { cleanContent, safeLink } from '../server/content';
 
 describe('HTML sanitization', () => {
@@ -15,11 +15,11 @@ describe('HTML sanitization', () => {
     '<p style="background:url(https://evil.example)" id="location" onclick="alert(1)">text</p>',
   ])('removes executable content from %s', (html) => {
     const result = cleanContent(html);
-    const $ = cheerio.load(result, undefined, false);
+    const doc = parse(result);
     expect(
-      $('script, style, svg, math, iframe, img, form, input'),
+      find('script, style, svg, math, iframe, img, form, input', doc),
     ).toHaveLength(0);
-    $('*').each((_, element) => {
+    find('*', doc).forEach((element) => {
       if (!('attribs' in element)) return;
       expect(
         Object.keys(element.attribs).every((name) =>
@@ -27,10 +27,8 @@ describe('HTML sanitization', () => {
         ),
       ).toBe(true);
     });
-    $('a').each((_, element) => {
-      expect($(element).attr('href') || '').not.toMatch(
-        /^(?:javascript|data):/i,
-      );
+    find('a', doc).forEach((element) => {
+      expect(element.attribs.href || '').not.toMatch(/^(?:javascript|data):/i);
     });
   });
 

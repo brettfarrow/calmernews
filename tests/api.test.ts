@@ -191,6 +191,19 @@ describe('item API', () => {
     );
   });
 
+  it('reads the parent comment as the body on a comment permalink', async () => {
+    upstream(
+      '<table class="fatitem"><tr class="athing" id="789"><td>' +
+        '<span class="comhead"><a class="hnuser">carol</a>' +
+        '<span class="age">2 hours ago</span></span>' +
+        '<div class="commtext">Parent <i>comment</i></div></td></tr></table>',
+    );
+    const res = await request(item, { id: '789' });
+    expect(res.code).toBe(200);
+    expect(res.body).toMatchObject({ byline: 'carol', age: '2 hours ago' });
+    expect(res.body.postBody).toBe('Parent <i>comment</i>');
+  });
+
   it.each([
     {},
     { id: ['123', '456'] },
