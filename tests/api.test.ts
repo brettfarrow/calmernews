@@ -117,6 +117,33 @@ describe('news API', () => {
     );
   });
 
+  it('follows the domain feed More link, which carries kind=story', async () => {
+    upstream(
+      newsHtml.replace(
+        'news?p=2&amp;next=120&amp;n=31',
+        'from?site=github.com&amp;kind=story&amp;next=120&amp;n=31',
+      ),
+    );
+    const res = await request(from, { site: 'github.com' });
+    expect(res.body.more).toBe(
+      '/from?n=31&next=120&site=github.com&kind=story',
+    );
+    const next = await request(from, {
+      site: 'github.com',
+      kind: 'story',
+      next: '120',
+      n: '31',
+    });
+    expect(next.code).toBe(200);
+    expect(hnText).toHaveBeenLastCalledWith(
+      'https://news.ycombinator.com/from?n=31&next=120&site=github.com&kind=story',
+    );
+    expect(
+      (await request(from, { site: 'github.com', kind: 'comment' })).code,
+    ).toBe(400);
+    expect((await request(news, { kind: 'story' })).code).toBe(400);
+  });
+
   it('does not return an external pagination link', async () => {
     upstream(
       newsHtml.replace(
