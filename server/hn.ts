@@ -1,4 +1,4 @@
-import * as cheerio from 'cheerio';
+import { attr, find, html, nextElement, parse, remove, text } from './dom';
 import endpoints from './endpoints';
 import { hnText } from '../utils/hnFetch';
 import { cleanContent, safeLink } from './content';
@@ -10,40 +10,40 @@ export async function loadItem(query: Query): Promise<ItemData> {
   const params = itemParams(query);
   const id = params.get('id')!;
   const data = await hnText(`${endpoints.COMMENTS}?${params}`);
-  const $ = cheerio.load(data);
-  const title = $('.title span.titleline').text();
-  const link = safeLink($('.title span.titleline a').first().attr('href'));
+  const doc = parse(data);
+  const $ = (query: string) => find(query, doc);
+  const title = text($('.title span.titleline'));
+  const link = safeLink(attr($('.title span.titleline a'), 'href'));
   if (!$('table.fatitem').length) throw new HttpError(404, 'Item not found.');
-  const host = $('span.sitestr').text();
+  const host = text($('span.sitestr'));
   const score = Number(
-    $('.subtext span.subline span.score')
-      .text()
-      .replace(/[^0-9]+/g, ''),
+    text($('.subtext span.subline span.score')).replace(/[^0-9]+/g, ''),
   );
   const byline =
-    $('.subtext a.hnuser').text() ||
-    $('table.fatitem span.comhead a.hnuser').text();
+    text($('.subtext a.hnuser')) ||
+    text($('table.fatitem span.comhead a.hnuser'));
   const age =
-    $('.subtext span.age a').text() ||
-    $('table.fatitem span.comhead span.age').text();
+    text($('.subtext span.age a')) ||
+    text($('table.fatitem span.comhead span.age'));
 
   // first option is for Ask HN / similar posts, second is for comment chains
   const postBody =
-    cleanContent($('div.toptext').html()) ||
-    cleanContent($('table.fatitem tbody tr.athing .commtext').html());
+    cleanContent(html($('div.toptext'))) ||
+    // htmlparser2 adds no implied tbody, unlike the HTML5 parser cheerio used.
+    cleanContent(html($('table.fatitem tr.athing .commtext')));
 
   const comments: Comment[] = [];
-  $('tr.comtr').each((i, comment) => {
-    const commentId = $(comment).attr('id') || '';
-    const username = $(comment).find('.comhead > a.hnuser').text();
-    const age = $(comment).find('.comhead > span.age').text();
-    $(comment).find('div.reply').remove(); // remove comment reply link
+  $('tr.comtr').forEach((comment, i) => {
+    const commentId = comment.attribs.id || '';
+    const username = text(find('.comhead > a.hnuser', comment));
+    const age = text(find('.comhead > span.age', comment));
+    remove(find('div.reply', comment)); // remove comment reply link
     const rawComment =
-      $(comment).find('.comment > .commtext').html() || '[flagged]';
+      html(find('.comment > .commtext', comment)) || '[flagged]';
     const body = cleanContent(rawComment);
     const level = Math.min(
       100,
-      Math.max(0, Number($(comment).find('td.ind').attr('indent')) || 0),
+      Math.max(0, Number(attr(find('td.ind', comment), 'indent')) || 0),
     );
 
     comments.push({
@@ -78,43 +78,37 @@ export async function loadNews(
   const from = requireSite;
   const endpoint = from ? endpoints.FROM : endpoints.NEWS;
   const data = await hnText(`${endpoint}?${params}`);
-  const $ = cheerio.load(data);
+  const doc = parse(data);
+  const $ = (query: string) => find(query, doc);
   if (!$('#hnmain').length)
     throw new HttpError(502, 'Invalid response from Hacker News.');
 
-  const items = $('tr.athing')
-    .toArray()
-    .flatMap((story) => {
-      const row = $(story);
-      const link = row.find('span.titleline a').first();
-      const id = Number(row.attr('id'));
-      if (!link.length || !Number.isSafeInteger(id) || id <= 0) return [];
-      // Metadata belongs to the next row, even when a job has no score or author.
-      const info = row.next().find('td.subtext');
-      const lastLink = info.find('a[href^="item"]').last().text();
-      return [
-        {
-          id,
-          href: safeLink(link.attr('href')),
-          host: row.find('span.sitestr').text() || endpoints.HOME,
-          text: link.text(),
-          age: info.find('span.age').text(),
-          score: Number(
-            info
-              .find('span.score')
-              .text()
-              .replace(/[^0-9]+/g, ''),
-          ),
-          comments: /comments?|discuss/.test(lastLink)
-            ? Number(lastLink.replace(/[^0-9]+/g, ''))
-            : 0,
-          user: info.find('a.hnuser').text(),
-        },
-      ];
-    });
+  const items = $('tr.athing').flatMap((row) => {
+    const link = find('span.titleline a', row).slice(0, 1);
+    const id = Number(row.attribs.id);
+    if (!link.length || !Number.isSafeInteger(id) || id <= 0) return [];
+    // Metadata belongs to the next row, even when a job has no score or author.
+    const next = nextElement(row);
+    const info = next ? find('td.subtext', next) : [];
+    const lastLink = text(find('a[href^="item"]', info).slice(-1));
+    return [
+      {
+        id,
+        href: safeLink(attr(link, 'href')),
+        host: text(find('span.sitestr', row)) || endpoints.HOME,
+        text: text(link),
+        age: text(find('span.age', info)),
+        score: Number(text(find('span.score', info)).replace(/[^0-9]+/g, '')),
+        comments: /comments?|discuss/.test(lastLink)
+          ? Number(lastLink.replace(/[^0-9]+/g, ''))
+          : 0,
+        user: text(find('a.hnuser', info)),
+      },
+    ];
+  });
 
   let more: string | false = false;
-  const moreLink = $('a.morelink').attr('href');
+  const moreLink = attr($('a.morelink'), 'href');
   if (moreLink) {
     const url = new URL(moreLink, endpoint);
     if (

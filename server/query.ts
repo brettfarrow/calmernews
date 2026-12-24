@@ -41,7 +41,7 @@ export function itemParams(query: Query): URLSearchParams {
 export function newsParams(query: Query, requireSite = false) {
   assertQueryKeys(
     query,
-    requireSite ? ['p', 'n', 'next', 'site'] : ['p', 'n', 'next'],
+    requireSite ? ['p', 'n', 'next', 'site', 'kind'] : ['p', 'n', 'next'],
   );
   const params = new URLSearchParams();
   for (const name of ['p', 'n', 'next']) {
@@ -55,6 +55,12 @@ export function newsParams(query: Query, requireSite = false) {
       throw new HttpError(400, 'Invalid site parameter.');
     }
     params.set('site', site.toLowerCase());
+  }
+  // HN's domain feed "More" link carries kind=story alongside its cursor.
+  const kind = requireSite ? scalar(query, 'kind') : undefined;
+  if (kind !== undefined) {
+    if (kind !== 'story') throw new HttpError(400, 'Invalid kind parameter.');
+    params.set('kind', kind);
   }
   return params;
 }
