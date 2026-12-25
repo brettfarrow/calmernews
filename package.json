@@ -33,7 +33,7 @@
   "name": "calmernews",
   "version": "5.5.0",
   "dependencies": {
-    "@babel/runtime": ">=8.1.7",
+    "@babel/runtime": ">=8.1.8",
     "css-select": "^7.0.0",
     "dom-serializer": "^3.2.0",
     "domhandler": "^6.0.1",
